@@ -173,7 +173,7 @@ Server-side VAD is opt-in (via `session.update`), but the defaults above help ke
 * `response.output_text.delta`: text token(s)
 * `response.output_audio.delta`: base64 PCM24k chunks (Int16 PCM, 24 kHz)
 * `response.output_audio.done`: marks the end of audio streaming for the item
-* `response.completed`: end of response
+* `response.done`: end of response (check `response.status`: `completed`, `cancelled`, `failed`, or `incomplete`)
 * `response.cancelled`: emitted when the server cancels a response because of client request or VAD interruption
 * `error`: `{ error: { message: "..." } }`
 

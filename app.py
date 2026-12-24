@@ -319,9 +319,13 @@ def openai_error(
     param: Optional[str] = None,
     code: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Return an error payload that mimics OpenAI's Realtime schema."""
+    """Return an error payload that mimics OpenAI's Realtime schema.
+
+    The current spec surfaces failures as a top-level `error` event
+    (https://developers.openai.com/api/reference/resources/realtime/server-events).
+    """
     return {
-        'type': 'response.error',
+        'type': 'error',
         'error': {
             'message': message,
             'type': error_type,
@@ -578,11 +582,11 @@ async def realtime_ws_endpoint(websocket: WebSocket):
         def response_text_done(rid, item_id, full_text):
             send_from_thread({"type": "response.output_text.done", "response_id": rid, "item_id": item_id, "output_index": 0, "content_index": 0, "text": full_text})
         def response_audio_delta(rid, item_id, b64chunk):
-            send_from_thread({"type": "response.audio.delta", "response_id": rid, "item_id": item_id, "output_index": 0, "content_index": 0, "delta": b64chunk})
+            send_from_thread({"type": "response.output_audio.delta", "response_id": rid, "item_id": item_id, "output_index": 0, "content_index": 0, "delta": b64chunk})
         def response_audio_done(rid, item_id):
-            send_from_thread({"type": "response.audio.done", "response_id": rid, "item_id": item_id, "output_index": 0, "content_index": 0})
-        def response_done(rid, asst_item_id):
-            send_from_thread({"type": "response.done", "response": {"id": rid, "output": [{"id": asst_item_id, "type": "message", "role": "assistant"}]}})
+            send_from_thread({"type": "response.output_audio.done", "response_id": rid, "item_id": item_id, "output_index": 0, "content_index": 0})
+        def response_done(rid, asst_item_id, status='completed'):
+            send_from_thread({"type": "response.done", "response": {"id": rid, "status": status, "output": [{"id": asst_item_id, "type": "message", "role": "assistant"}]}})
 
         rid = _nid('resp')
         asst_item_id = _nid('item')
@@ -595,12 +599,12 @@ async def realtime_ws_endpoint(websocket: WebSocket):
             ans = _llm_reply_from_history(st, extra_system_prompt=extra_system_prompt)
         except Exception as e:
             send_from_thread(openai_error(f'llm failed: {e}', 'internal_error', None, 500))
-            response_done(rid, asst_item_id)
+            response_done(rid, asst_item_id, 'failed')
             return
 
         if current_resp['cancelled']:
             send_from_thread({'type': 'response.cancelled', 'response': {'id': rid}})
-            response_done(rid, asst_item_id)
+            response_done(rid, asst_item_id, 'cancelled')
             return
 
         # Align with OpenAI's realtime responses: send a single delta containing the
@@ -615,6 +619,7 @@ async def realtime_ws_endpoint(websocket: WebSocket):
             or st.session.get('instructions')
             or Cfg.DEFAULT_TTS_INSTRUCTIONS
         )
+        tts_ok = True
         try:
             if not current_resp['cancelled']:
                 pcm16 = call_tts_pcm16le(ans, voice, tts_instructions)
@@ -625,9 +630,16 @@ async def realtime_ws_endpoint(websocket: WebSocket):
                         send_from_thread({'type': 'response.cancelled', 'response': {'id': rid}}); break
                     response_audio_delta(rid, asst_item_id, _b64(pcm24[i:i + hop]))
                 if not current_resp['cancelled']: response_audio_done(rid, asst_item_id)
-        except Exception as e: send_from_thread(openai_error(f'tts failed: {e}', 'internal_error', None, 500))
+        except Exception as e:
+            send_from_thread(openai_error(f'tts failed: {e}', 'internal_error', None, 500))
+            tts_ok = False
 
-        response_done(rid, asst_item_id)
+        if current_resp['cancelled']:
+            response_done(rid, asst_item_id, 'cancelled')
+        elif not tts_ok:
+            response_done(rid, asst_item_id, 'incomplete')
+        else:
+            response_done(rid, asst_item_id)
         st.add({'id': asst_item_id, 'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': ans}]})
         _prune_history(st)
 
