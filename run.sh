@@ -7,19 +7,16 @@ pythonVersion=python3
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 pythonDir=~/"venv/$(basename "${DIR}")"
-cd $DIR
+cd "$DIR"
 
 deactivate 2>/dev/null
-mkdir -p "${pythonDir}"
-${pythonVersion} -m venv "${pythonDir}"
-source "${pythonDir}"/bin/activate
 
-#intall
-${pythonVersion} -m pip cache purge
-${pythonVersion} -m pip install -U pip wheel 'setuptools<81'
-${pythonVersion} -m pip install -U -r requirements.txt
-#optimize space
-#(jdupes -X size+:99M -r -L ~ >/dev/null 2>&1 )&
+# Install dependencies only if the virtualenv is missing or incomplete
+if [ ! -x "${pythonDir}/bin/python" ] || \
+   ! "${pythonDir}/bin/python" -c 'import fastapi, uvicorn, requests, numpy, webrtcvad, websockets' 2>/dev/null; then
+  "${DIR}/install.sh" || exit 1
+fi
+source "${pythonDir}"/bin/activate
 
 export HF_HUB_DISABLE_TELEMETRY=1
 if [ ! -z "${serverAddress}" ] ;then
