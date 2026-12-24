@@ -312,6 +312,18 @@ app.add_middleware(
 )
 
 
+@app.get('/health')
+async def health() -> Dict[str, Any]:
+    """Liveness probe for uptime monitors (e.g. Uptime Kuma).
+
+    Unauthenticated by design: monitors poll without credentials and the
+    response leaks no configuration. Deliberately does NOT probe upstream
+    LLM/STT/TTS services — this endpoint reports process health only, so a
+    degraded dependency never flips the monitor red.
+    """
+    return {'status': 'ok'}
+
+
 # ────────────────────────────── WS bridge (/v1/realtime) ──────────────────────
 def openai_error(
     message: str,

@@ -59,6 +59,7 @@ Browser mic (24k PCM)  ──► FastAPI WebSocket (/v1/realtime)
   * Streams text deltas and PCM24k audio chunks back to the client.
   * Supports response cancellation and auto-response generation triggered by VAD.
 * **Token gate** for realtime endpoints via `API_TOKENS`.
+* **Health endpoint** (`GET /health`): unauthenticated liveness probe for uptime monitors (no upstream calls).
 
 ---
 
